@@ -23,7 +23,12 @@
 		}
 	</style>
 
-	<script src="//code.jquery.com/jquery-3.5.0.min.js"></script>
+</head>
+
+
+<body>
+	<div id="game"></div>
+
 	<script src="shake.js"></script>
 
 	<script type="text/javascript">
@@ -34,12 +39,8 @@
 				this.leftOrRight = Math.random() < 0.5 ? -1 : 1;
 				this.x = x;
 				this.y = y;
-				this.active = true;
 				this.vx = (Math.floor((Math.random() * 10) + 2 )) * this.leftOrRight;
 				this.vy = Math.floor((Math.random() * 16) - 2);
-				this.colour = Math.floor(Math.random() * 3) + 1;
-				this.life = 150;
-
 				this.cardFace = Math.floor(Math.random() * 13);
 				this.cardSuit = Math.floor(Math.random() * 3);
 
@@ -55,20 +56,18 @@
 				// Calculate card face - 13 max
 				this.cardX = cardSizeX * this.cardFace;
 				this.cardY = cardSizeY * this.cardSuit;
+
+                this.cardSizeYHalf = this.cardSizeY * .5;
+
 			}
 
 			update() {
-				if (!this.active) return;
-				
-				if (this.life <= 0)
-					this.remove();
-
 				if (gravity) {
 					this.x += this.vx;
 					this.y += this.vy;
 
 					// Vertical collision
-					if ( this.y + cardSizeY >= canvasHeight) {
+					if (this.y + cardSizeY >= canvasHeight) {
 						this.vy *= -.85;
 						this.y = canvasHeight - cardSizeY;
 						if (Math.abs(this.vy) < 2) this.vy = 0; // Prevent vertical wobble
@@ -81,8 +80,7 @@
 								this.x = canvasWidth - 1 - cardSizeX;
 								this.vx *= -.75;
 							}
-	
-							if (this.x <= 0) {
+							else if (this.x <= 0) {
 								this.vx *= -.75;
 								this.x = 1;
 							}
@@ -96,37 +94,39 @@
 			}
 
 			checkBounds() {
-				if (this.x + cardSizeX < 0 || this.x > canvasWidth) {
+				if (this.x > canvasWidth || this.x + cardSizeX < 0) {
 					this.remove();
 				}
 
-				if (this.y + (cardSizeY * 0.5) > canvasHeight) {
+				if (this.y + cardSizeYHalf > canvasHeight) {
 					this.remove();
 				}
 			}
 
 			render() {
-				if (!this.active) return;
-
 				if (!wireframe) {
-					offscreenCtx.drawImage(cardImage, Math.floor(this.cardX), Math.floor(this.cardY), cardSizeX, cardSizeY, Math.floor(this.x), Math.floor(this.y), cardSizeX, cardSizeY);
-				} else {
+
+                    if (useSingleCard) {
+                        // offscreenCtx.drawImage(singleCard, 0, 0, cardSizeX, cardSizeY, ~~ this.x, ~~ this.y, cardSizeX, cardSizeY);
+                        // offscreenCtx.drawImage(singleCard, Math.floor(this.x), Math.floor(this.y));
+                    } else {
+                        offscreenCtx.drawImage(cardImage, ~~this.cardX, ~~this.cardY, cardSizeX, cardSizeY, ~~this.x, ~~this.y, cardSizeX, cardSizeY);
+                    }
+                } else {
 					offscreenCtx.beginPath();
-					offscreenCtx.rect(Math.floor(this.x), Math.floor(this.y), cardSizeX, cardSizeY);
+					offscreenCtx.rect(~~this.x, ~~this.y, cardSizeX, cardSizeY);
 					offscreenCtx.stroke();
 				}
 
 				// if (debug) {
 				// 	drawString("VX:" + this.vx, this.x + cardSizeX / 2 - 25, this.y + cardSizeY / 2, 12);
 				// 	drawString("VY:" + Math.abs(this.vy), this.x + cardSizeX / 2 - 25, this.y + 20 + cardSizeY / 2, 12);
-				// 	drawString("L:" + this.life, this.x + cardSizeX / 2 - 25, this.y - 40 + cardSizeY / 2, 12);
+                // drawString("L:" + this.life, this.x + cardSizeX / 2 - 25, this.y - 40 + cardSizeY / 2, 12);
 				// }
 			}
 
 			remove() {
-				this.active = false;
-				var i = cards.indexOf(this);
-				cards.splice(i, 1);
+				cards.splice(cards.indexOf(this), 1);
 			}
 		}
 
@@ -168,12 +168,18 @@
 		var clearBuffer = true;
 		var horizontalCheck = true;
 
+        var immediateCardExplosion = true;
+
+        var useSingleCard = false;
+
 		var cardImage = new Image();
 		cardImage.src = "cards.png";
 
+        var singleCard = new Image();
+		singleCard.src = "single-card.png";
+
 		// Override default right click behaviour to prevent popup
-		document.oncontextmenu=RightMouseDown;
-		function RightMouseDown() { return false;}
+	
 
 		function updateCanvasSizes() {
 			canvas.height = window.innerHeight;
@@ -192,16 +198,18 @@
 		}
 
 		function init() {
+            setupEventListeners();
 			updateCanvasSizes();
 
 			if (canvas.getContext) {
 				document.getElementById("game").appendChild(canvas);
 				ctx = canvas.getContext("2d", { alpha: false });
-				ctx.save();
+                ctx.imageSmoothingEnabled = false;
 
 				// Setup offscreen buffer
 				offscreenCtx = offScreenCanvas.getContext("2d", { alpha: false });
-				offscreenCtx.save();
+                offscreenCtx.imageSmoothingEnabled = false;
+
 				offscreenCtx.clearRect(0, 0, canvasWidth, canvasHeight);
 				offscreenCtx.fillStyle = "#0b8b36";
 				offscreenCtx.fillRect(0, 0, canvasWidth, canvasHeight);
@@ -217,8 +225,7 @@
 		}
 
 		function GameLoop() {
-			var now = Date.now();
-			var delta = now - then;
+			var now = (new Date()).getTime();
 
 			if (clearBuffer) {
 				offscreenCtx.fillStyle = "#0b8b36";
@@ -228,7 +235,6 @@
 				offscreenCtx.fillStyle = "#0b8b36";
 				offscreenCtx.fillRect(0, 0, 300, 70);
 			}
-			var now = (new Date()).getTime();
 			var deltaFPS;
 
 			deltaFPS = now - lastTime;
@@ -243,7 +249,7 @@
 			drawHudText();
 
 			// Draw offscreen buffer;
-			ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+			// ctx.clearRect(0, 0, canvasWidth, canvasHeight);
 			ctx.drawImage(offScreenCanvas, 0, 0);
 
 			if (updateTime > 1000) {
@@ -299,15 +305,19 @@
 		}
 
 		function cardExplosion() {
-			for (var i = 1, l = 52; i < l; i++) {
-				setTimeout( function() {
-					addCard(canvasHalfWidth, explosionTop, i);
-				}, 20 * i);
+			for (var i = 1, l = 5000; i < l; i++) {
+                if (immediateCardExplosion) {
+                    addCard(canvasHalfWidth, explosionTop, i);
+                } else {
+                    setTimeout( function() {
+                        addCard(canvasHalfWidth, explosionTop, i);
+                    }, 20 * i);
+                }
 			}
 		}
 
 		function touchHandler(e) {
-			if (e.originalEvent.type == "touchstart" || e.originalEvent.type == "touchmove") {
+			if (e.originalEvent && (e.originalEvent.type == "touchstart" || e.originalEvent.type == "touchmove")) {
 				//for (var i = 0, l = e.originalEvent.changedTouches.length; i < l; i++) {
 					var x = e.originalEvent.changedTouches[0].pageX;
 					var y = e.originalEvent.changedTouches[0].pageY;
@@ -320,80 +330,84 @@
 			}
 		}
 
-		$(document).ready(function() {
-			init();
+        function onStartMouseDown(e) {
+            e.preventDefault();
+            touchHandler(e);
+            pressed = true;
+        } 
 
-			$(document).on("mouseup touchend", function(e) {
-				pressed = false;
-			});
+        function onStartTouchDown(e) {
+            e.preventDefault();
 
-			$(document).on("mousedown touchstart", function(e) {
-				e.preventDefault();
+            // Check for three touches on devices
+            if (e.originalEvent && e.originalEvent.touches && e.originalEvent.touches.length >= 3) {
+                clearBuffer = false;
+                cardExplosion();
+                return;
+            }
 
-				if (e.originalEvent.type == "touchstart") {
-					if (e.originalEvent.touches.length >= 3) {
-						clearBuffer = false;
-						cardExplosion();
-						return;
-					}
-				}
+            touchHandler(e);
+            pressed = true;
+        }
 
-				touchHandler(e);
+        function onInputMove(e) {
+            if (!pressed) return;
+            
+            e.preventDefault();
+            touchHandler(e);
+        }
 
-				pressed = true;
-			});
+        function onKeyDown(e) {
+            if (e.code === 'Space') clearScreen();
+            if (e.key === 'g') gravity = !gravity;
+            if (e.key === 'x') wireframe = !wireframe;
+            if (e.key === 'd') debug = !debug;
+            if (e.key === 'c') clearBuffer = !clearBuffer;
+            if (e.key === 'Enter') cardExplosion();
+            if (e.key === 'w') horizontalCheck = !horizontalCheck;
+        }
 
-			$(document).on("mousemove touchmove", function(e) {
-				if (!pressed) return;
-				
-				e.preventDefault();
-				
-				touchHandler(e);
-			});
+        //create a new instance of shake.js.
+        var myShakeEvent = new Shake({
+            threshold: 15
+        });
 
-			$(document).on("keydown", function(e) {
-				if (e.code === 'Space') clearScreen();
-				if (e.key === 'g') gravity = !gravity;
-				if (e.key === 'x') wireframe = !wireframe;
-				if (e.key === 'd') debug = !debug;
-				if (e.key === 'c') clearBuffer = !clearBuffer;
-				if (e.key === 'Enter') cardExplosion();
-				if (e.key === 'w') horizontalCheck = !horizontalCheck;
-			});
+        // start listening to device motion
+        myShakeEvent.start();
 
-			$(window).resize(function() {
-				updateCanvasSizes();
-			});
+        //shake event callback
+        function shakeEventDidOccur () {
+            clearScreen();
+        }
 
-			 //create a new instance of shake.js.
-			var myShakeEvent = new Shake({
-				threshold: 15
-			});
+        function clearScreen() {
+            cards = [];
+            offscreenCtx.clearRect(0, 0, canvasWidth, canvasHeight);
+            offscreenCtx.fillStyle = "#0b8b36";
+            offscreenCtx.fillRect(0, 0, canvasWidth, canvasHeight);
+        }
 
-			// start listening to device motion
-			myShakeEvent.start();
+        function setupEventListeners() {
+            document.addEventListener('mouseup', () => pressed = false);
+            document.addEventListener('touchend', () => pressed = false);
 
-			// register a shake event
-			window.addEventListener('shake', shakeEventDidOccur, false);
+            document.addEventListener('mousedown', (e) => onStartMouseDown(e));
+            document.addEventListener('mousedown', (e) => onStartTouchDown(e));
 
-			//shake event callback
-			function shakeEventDidOccur () {
-				clearScreen();
-			}
+            document.addEventListener('mousemove', (e) => onInputMove(e));
+            document.addEventListener('touchmove', (e) => onInputMove(e));
 
-			function clearScreen() {
-				cards = [];
-				offscreenCtx.clearRect(0, 0, canvasWidth, canvasHeight);
-				offscreenCtx.fillStyle = "#0b8b36";
-				offscreenCtx.fillRect(0, 0, canvasWidth, canvasHeight);
-			}
+            document.addEventListener('keydown', (e) => onKeyDown(e));
 
-		})
-</script>
-</head>
+            window.addEventListener('resize', () => updateCanvasSizes());
 
-<body>
-	<div id="game"></div>
+            document.oncontextmenu = () => { return false; };
+
+            window.addEventListener('shake', shakeEventDidOccur, false);
+        }
+
+        init();
+    </script>
+
 </body>
 </html>
-
