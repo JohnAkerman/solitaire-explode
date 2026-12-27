@@ -1,0 +1,7 @@
+# Publish only the static site files from this directory.
+*
+!/index.html
+!/shake.js
+!/cards.png
+!/single-card.png
+/.assetsignore
